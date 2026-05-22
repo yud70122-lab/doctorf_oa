@@ -5,8 +5,8 @@ import Layout from '@/layout/index'
 import ParentView from '@/components/ParentView'
 import InnerLink from '@/layout/components/InnerLink'
 
-// 匹配views里面所有的.vue文件
-const modules = import.meta.glob('./../../views/**/*.vue')
+const viewsModules = import.meta.glob('/src/views/**/*.vue')
+const componentCache = new Map()
 
 const usePermissionStore = defineStore(
   'permission',
@@ -34,7 +34,6 @@ const usePermissionStore = defineStore(
       },
       generateRoutes(roles) {
         return new Promise(resolve => {
-          // 向后端请求路由数据
           getRouters().then(res => {
             const sdata = JSON.parse(JSON.stringify(res.data))
             const rdata = JSON.parse(JSON.stringify(res.data))
@@ -55,15 +54,12 @@ const usePermissionStore = defineStore(
     }
   })
 
-// 遍历后台传来的路由字符串，转换为组件对象
 function filterAsyncRouter(asyncRouterMap, lastRouter = false, type = false) {
-  
   return asyncRouterMap.filter(route => {
     if (type && route.children) {
       route.children = filterChildren(route.children)
     }
     if (route.component) {
-      // Layout ParentView 组件特殊处理
       if (route.component === 'Layout') {
         route.component = Layout
       } else if (route.component === 'ParentView') {
@@ -108,7 +104,6 @@ function filterChildren(childrenMap, lastRouter = false) {
   return children
 }
 
-// 动态路由遍历，验证是否具备权限
 export function filterDynamicRoutes(routes) {
   const res = []
   routes.forEach(route => {
@@ -126,14 +121,26 @@ export function filterDynamicRoutes(routes) {
 }
 
 export const loadView = (view) => {
-  let res;
-  for (const path in modules) {
-    const dir = path.split('views/')[1].split('.vue')[0];
-    if (dir === view) {
-      res = () => modules[path]();
-    }
+  if (componentCache.has(view)) {
+    return componentCache.get(view)
   }
-  return res;
+
+  const fullPath = `/src/views/${view}.vue`
+  if (viewsModules[fullPath]) {
+    const component = viewsModules[fullPath]
+    componentCache.set(view, component)
+    return component
+  }
+
+  const fallbackPath = `/src/views/${view}/index.vue`
+  if (viewsModules[fallbackPath]) {
+    const component = viewsModules[fallbackPath]
+    componentCache.set(view, component)
+    return component
+  }
+
+  console.warn(`Component not found for view: ${view}`)
+  return null
 }
 
 export default usePermissionStore

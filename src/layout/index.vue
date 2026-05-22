@@ -17,16 +17,12 @@
 import { useWindowSize } from '@vueuse/core'
 import Sidebar from './components/Sidebar/index.vue'
 import { AppMain, Navbar, Settings, TagsView } from './components'
-import SockJS from 'sockjs-client'
-import Stomp from 'stompjs'
-
 import useAppStore from '@/store/modules/app'
-import { onMounted } from 'vue'
-import Speech from 'speak-tts'
 import useSettingsStore from '@/store/modules/settings'
-const appStore = useAppStore()
 
+const appStore = useAppStore()
 const settingsStore = useSettingsStore()
+
 const theme = computed(() => settingsStore.theme)
 const sidebar = computed(() => useAppStore().sidebar)
 const device = computed(() => useAppStore().device)
@@ -39,8 +35,8 @@ const classObj = computed(() => ({
   mobile: device.value === 'mobile'
 }))
 
-const { width, height } = useWindowSize()
-const WIDTH = 992 // refer to Bootstrap's responsive design
+const { width } = useWindowSize()
+const WIDTH = 992
 
 function toggleSideBar() {
   appStore.toggleSideBar()
@@ -68,46 +64,6 @@ const settingRef = ref(null)
 function setLayout() {
   settingRef.value.openSetting()
 }
-
-// const initWebsocket = () => {
-//   // 链接websocket
-//   let socket = new SockJS('http://47.93.58.109:9527/socket-js-stomp')
-//   let stompClient = Stomp.over(socket)
-//   const headers = {
-//     'user-type': 'doc_ui',
-//     'user-id': 1
-//   }
-//   stompClient.connect(headers, {}, function (frame) {
-//     stompClient.subscribe('/topic/call', function (message) {
-//       console.log('/stompClient:::::::::::::::::::::::::::::qqqqqqqqqqqqqqqqqqqqq')
-//       const temp = JSON.parse(message.body)
-//       speech.value.speak({ text: `请${temp.regNo}号患者到${temp.room}就诊` }).then(() => {
-//         console.log('读取成功')
-//       })
-//     })
-//     stompClient.subscribe('/topic/dispatch', function (message) {
-//       settingsStore.changeDispatchState()
-//     })
-//     stompClient.subscribe('/topic/reservation', function (res) {
-//       settingsStore.changeDispatchState()
-//     })
-//     stompClient.subscribe('/topic/remindh', function (res) {
-//       settingsStore.changeDispatchState()
-//     })
-//   })
-// }
-// const speech = ref(null)
-// function speechInit() {
-//   speech.value = new Speech()
-//   speech.value.setLanguage('zh-CN')
-//   speech.value.init().then(() => {
-//     console.log('语音播报初始化完成...')
-//   })
-// }
-onMounted(() => {
-  // initWebsocket()
-  // speechInit()
-})
 </script>
 
 <style lang="scss" scoped>

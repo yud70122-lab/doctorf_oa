@@ -196,6 +196,29 @@ import { listPatient } from '@/api/system/patient'
 import moment from 'moment'
 import { getDicts } from '@/api/system/dict/data'
 import { ElMessageBox } from 'element-plus'
+
+const validatePhone = (rule, value, callback) => {
+  if (!value) {
+    return callback(new Error('请输入手机号码'))
+  }
+  if (!/^1[3-9]\d{9}$/.test(value)) {
+    callback(new Error('请输入正确的手机号码'))
+  } else {
+    callback()
+  }
+}
+
+const validateIdCard = (rule, value, callback) => {
+  if (!value) {
+    return callback(new Error('请输入身份证号码'))
+  }
+  if (!/(^\d{15}$)|(^\d{18}$)|(^\d{17}(\d|X|x)$)/.test(value)) {
+    callback(new Error('请输入正确的身份证号码'))
+  } else {
+    callback()
+  }
+}
+
 const data = reactive({
   form: {},
   queryParams: {
@@ -208,40 +231,38 @@ const data = reactive({
     newPatient: null
   },
   rules: {
-    name: [{ required: true, message: '请输入姓名', trigger: 'change' }],
+    name: [{ required: true, message: '请输入姓名', trigger: 'blur' }],
     phone: [
-      { required: true, message: '请输入手机号码', trigger: 'change' }
-      // { validator: validatePhone, trigger: 'change' }
+      { required: true, validator: validatePhone, trigger: 'blur' }
     ],
-    idCard: [{ required: true, message: '请输入身份证号码', trigger: 'change' }],
+    idCard: [{ required: true, validator: validateIdCard, trigger: 'blur' }],
     regNo: [{ required: true, message: '请选择挂号类别', trigger: 'change' }]
   }
 })
 
-// 打印
 const print = ref({
-  id: 'printBox', //这里的id就是上面我们的打印区域id，实现指哪打哪
-  popTitle: '', // 打印配置页上方的标感
-  extraHead: '', // 最上方的头部文字，附加在head标签上的额外标签，使用逗号分割
-  perview: false, // 是否启动预览模式，飘认是false
-  previewTitle: '预览的标题', // 打印览的标感
-  previewPrintBtnLabel: '预览结束，开始打印', // 打印预览的标题下方的按钮文本，点击可进入打印
-  zIndex: 20002, // 预览窗口的z-index，飘认是20002，最好比款从值更高
+  id: 'printBox',
+  popTitle: '',
+  extraHead: '',
+  perview: false,
+  previewTitle: '预览的标题',
+  previewPrintBtnLabel: '预览结束，开始打印',
+  zIndex: 20002,
   previewBeforeOpenCallback() {
     console.log('正在加载预览窗口!')
-  }, // 预览窗口打开之的callback
+  },
   previewOpenCallback() {
     console.log('已经加载完预览窗口，预览打开了!')
-  }, // 预窗口打开时的callback
+  },
   beforeOpenCallback() {
     console.log('开始打印之前!')
-  }, // 开始打印之的calLback
+  },
   openCallback() {
     console.log('执行打印了!')
-  }, // 辆朋打印时的calLback
+  },
   closeCallback() {
     console.log('关闭了打印工具!')
-  }, // 关打印的callback(无法区分确队or歌消)
+  },
   clickMounted() {
     console.log('点击v-print绑定的按钮了!')
   }
@@ -259,25 +280,63 @@ const disabled = ref(false)
 const searchForm = ref({
   logNo: ''
 })
+const title = ref('')
+
+function queryPatient(field, value) {
+  if (!value) return Promise.resolve([])
+  return listPatient({ [field]: value }).then(res => {
+    return res?.code === 200 ? res.rows || [] : []
+  })
+}
+
+function handleSinglePatientMatch(row, autoFillName = true, autoFillPhone = true) {
+  return ElMessageBox.confirm('存在同名患者，是否使用患者信息', '提示', {
+    confirmButtonText: '确定',
+    cancelButtonText: '取消',
+    type: 'warning'
+  }).then(() => {
+    regNoDisable.value = true
+    if (autoFillName) {
+      form.value.name = row.name
+    }
+    if (autoFillPhone) {
+      form.value.phone = row.phone
+    }
+    setHuanzheInfo(row)
+  }).catch(() => {
+    regNoDisable.value = false
+  })
+}
+
+function clearPatientInfo() {
+  regNoDisable.value = false
+  form.value.regNo = ''
+  form.value.idCard = ''
+  form.value.remark = ''
+  form.value.black = ''
+}
+
 function changeLogNo() {
   if (!searchForm.value.logNo) {
     return
   }
   getRegInfo(searchForm.value.logNo).then(res => {
     if (res && res.code == 200 && res.data) {
-      form.value.phone = row.data.phone
-      form.value.name = row.data.name
-      form.value.regNo = row.data.phone
-      form.value.idCard = row.data.name
-      form.value.remark = row.data.name
+      const data = res.data
+      form.value.phone = data.phone
+      form.value.name = data.name
+      form.value.regNo = data.regNo
+      form.value.idCard = data.idCard
+      form.value.remark = data.remark
     }
   })
 }
+
 function huanzheCancel() {
   regNoDisable.value = false
   huanzheOpen.value = false
 }
-// 选择患者信息
+
 function rowClick(row) {
   regNoDisable.value = true
   huanzheOpen.value = false
@@ -311,7 +370,7 @@ function initSelect() {
 initSelect()
 
 const { queryParams, form, rules } = toRefs(data)
-/** 表单重置 */
+
 function reset() {
   form.value = {
     id: null,
@@ -334,11 +393,11 @@ function reset() {
 
 const formRefs = ref([])
 const open = ref(false)
+
 function cancel() {
   reset()
 }
 
-/** 新增按钮操作 */
 function submitForm() {
   proxy.$refs['dataRef'].validate(valid => {
     if (valid) {
@@ -357,127 +416,76 @@ function submitForm() {
             title.value = '打印'
           }
         })
-        .catch(response => {
+        .catch(() => {
           disabled.value = false
         })
     }
   })
 }
+
 function cancelDialog() {
   open.value = false
 }
+
 function setHuanzheInfo(data) {
   form.value.regNo = data.logNo
   form.value.idCard = data.idCard
   form.value.remark = ''
   form.value.black = data.black
 }
-function changeName(e) {
+
+function changeName() {
   if (!form.value.name) {
     return
   }
-  listPatient({ name: form.value.name }).then(res => {
-    if (res && res.code === 200) {
-      if (res.rows) {
-        if (res.rows.length > 1) {
-          huanzheOpen.value = true
-          huanzheList.value = res.rows
-        } else if (res.rows.length === 1) {
-          ElMessageBox.confirm('存在同名患者，是否使用患者信息', '提示', {
-            confirmButtonText: '确定',
-            cancelButtonText: '取消',
-            type: 'warning'
-          })
-            .then(() => {
-              regNoDisable.value = true
-              form.value.name = res.rows[0].name
-              form.value.phone = res.rows[0].phone
-              setHuanzheInfo(res.rows[0])
-            })
-            .catch(() => {
-              regNoDisable.value = false
-            })
-        } else {
-          regNoDisable.value = false
-          form.value.regNo = ''
-          // form.value.idCard = ''
-          form.value.remark = ''
-          // form.value.phone = ''
-        }
-      }
+  queryPatient('name', form.value.name).then(rows => {
+    if (rows.length > 1) {
+      huanzheOpen.value = true
+      huanzheList.value = rows
+    } else if (rows.length === 1) {
+      handleSinglePatientMatch(rows[0], false, true)
+    } else {
+      clearPatientInfo()
+      form.value.phone = ''
     }
   })
 }
 
-function changePhone(e) {
+function changePhone() {
   if (!form.value.phone) {
     return
   }
-  listPatient({ phone: form.value.phone }).then(res => {
-    if (res && res.code === 200) {
-      if (res.rows.length > 1) {
-        huanzheOpen.value = true
-        huanzheList.value = res.rows
-      } else if (res.rows.length === 1) {
-        ElMessageBox.confirm('存在同名患者，是否使用患者信息', '提示', {
-          confirmButtonText: '确定',
-          cancelButtonText: '取消',
-          type: 'warning'
-        })
-          .then(() => {
-            regNoDisable.value = true
-            form.value.name = res.rows[0].name
-            setHuanzheInfo(res.rows[0])
-          })
-          .catch(() => {
-            regNoDisable.value = false
-          })
-      } else {
-        regNoDisable.value = false
-        form.value.regNo = ''
-        form.value.idCard = ''
-        form.value.remark = ''
-        form.value.black = ''
-      }
+  queryPatient('phone', form.value.phone).then(rows => {
+    if (rows.length > 1) {
+      huanzheOpen.value = true
+      huanzheList.value = rows
+    } else if (rows.length === 1) {
+      handleSinglePatientMatch(rows[0], true, false)
+    } else {
+      clearPatientInfo()
     }
-    // if (res.total !== 0) {
-    //   proxy.$modal.msgError('该患者已列入黑名单')
-    // }
   })
 }
-function changeIdCard(e) {
+
+function changeIdCard() {
   if (!form.value.idCard) {
     return
   }
-  listPatient({ idCard: form.value.idCard }).then(res => {
-    if (res && res.code === 200) {
-      if (!res.rows.length) {
-        return
-      }
-      let flag = false
-      if (res.rows && res.rows.length) {
-        res.rows.forEach(item => {
-          if (item.name == form.value.name) {
-            flag = true
-          }
-        })
-      }
-      if (!flag) {
-        ElMessageBox.confirm('此身份证已被使用，请确认是否使用之前信息进行挂号？', '提示', {
-          confirmButtonText: '确定',
-          cancelButtonText: '取消',
-          type: 'warning'
-        })
-          .then(() => {
-            huanzheOpen.value = true
-            huanzheList.value = res.rows
-          })
-          .catch(() => {})
-      }
+  queryPatient('idCard', form.value.idCard).then(rows => {
+    if (!rows.length) {
+      return
     }
-    // if (response.total !== 0) {
-    //   proxy.$modal.msgError('该患者已列入黑名单')
-    // }
+    const nameMatched = rows.some(item => item.name === form.value.name)
+    if (!nameMatched) {
+      ElMessageBox.confirm('此身份证已被使用，请确认是否使用之前信息进行挂号？', '提示', {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }).then(() => {
+        huanzheOpen.value = true
+        huanzheList.value = rows
+      }).catch(() => {})
+    }
   })
 }
 </script>

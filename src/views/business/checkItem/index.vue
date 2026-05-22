@@ -1022,6 +1022,66 @@ const showJiben = ref(false)
 const jiBenData = ref({})
 const jiBenId = ref(null)
 const patientLoading = ref(false)
+
+function mergePatientForms(visitRows) {
+  if (!visitRows || visitRows.length === 0) {
+    return { mergedFormData: {}, mergedOldObj: {}, mergedFormId: '', mergedObjKeys: [] }
+  }
+
+  let mergedFormData = {}
+  let mergedOldObj = {}
+  let latestFormId = ''
+  let latestFormTime = ''
+  const objKeysSet = new Set()
+
+  for (let i = 0, len = visitRows.length; i < len; i++) {
+    const visit = visitRows[i]
+    if (!visit.fformList || visit.fformList.length === 0) {
+      continue
+    }
+
+    for (let j = 0, formLen = visit.fformList.length; j < formLen; j++) {
+      const form = visit.fformList[j]
+      if (!form.formContent) {
+        continue
+      }
+
+      const formContent = JSON.parse(form.formContent) || {}
+
+      mergedFormData = { ...mergedFormData, ...formContent }
+      mergedOldObj = { ...mergedOldObj, ...formContent }
+
+      const formTime = form.formTime || form.createTime || ''
+      if (!latestFormTime || formTime > latestFormTime) {
+        latestFormTime = formTime
+        latestFormId = form.id
+      }
+
+      const formKeys = Object.keys(formContent)
+      formKeys.forEach(k => {
+        if (tMap.value[k]) {
+          objKeysSet.add(tMap.value[k])
+        }
+      })
+    }
+  }
+
+  if (mergedFormData.tryOn || mergedFormData.upComputerRefraction || mergedFormData.adapterEstimate) {
+    mergedFormData.adapterEstimate = {
+      ...mergedFormData.adapterEstimate,
+      ...mergedFormData.tryOn,
+      ...mergedFormData.upComputerRefraction
+    }
+  }
+
+  return {
+    mergedFormData,
+    mergedOldObj,
+    mergedFormId: latestFormId,
+    mergedObjKeys: Array.from(objKeysSet)
+  }
+}
+
 function getRenshu() {
   zhenshiArr.value = []
   getRenshuApi().then(res => {
@@ -1444,34 +1504,10 @@ const onChange = () => {
     loading.value = false
     formData.value = {}
     oldObj.value = {}
-    if (res?.code === 200) {
-      if (res.rows?.length > 0) {
-        let list = []
-        for (let i = 0, len = res.rows.length; i < len; i++) {
-          let item = res.rows[i]
-          if (item.fformList && item.fformList.length > 0) {
-            list = item.fformList || []
-
-            break
-          }
-        }
-        if (list?.length > 0) {
-          let n = list[0]
-          if (n.formContent) {
-            let obj = JSON.parse(n.formContent)
-            formData.value = { ...formData.value, ...obj }
-            if (formData.value.tryOn || formData.value.upComputerRefraction || formData.value.adapterEstimate) {
-              formData.value.adapterEstimate = {
-                ...formData.value.adapterEstimate,
-                ...formData.value.tryOn,
-                ...formData.value.upComputerRefraction
-              }
-            }
-
-            oldObj.value = JSON.parse(n.formContent) || {}
-          }
-        }
-      }
+    if (res?.code === 200 && res.rows?.length > 0) {
+      const { mergedFormData, mergedOldObj } = mergePatientForms(res.rows)
+      formData.value = mergedFormData
+      oldObj.value = mergedOldObj
     }
   })
 }
@@ -1488,52 +1524,13 @@ const initForm = item => {
     loading.value = false
     formData.value = {}
     oldObj.value = {}
-    if (res?.code === 200) {
-      if (res.rows?.length > 0) {
-        let list = []
-        for (let i = 0, len = res.rows.length; i < len; i++) {
-          let item = res.rows[i]
-          if (item.fformList && item.fformList.length > 0) {
-            list = item.fformList || []
-
-            break
-          }
-        }
-        if (list?.length > 0) {
-          let n = list[0]
-          if (n.formContent) {
-            if (res?.rows[0]?.fformList?.length) {
-              formId.value = res?.rows[0]?.fformList[0].id || ''
-            } else {
-              formId.value = ''
-            }
-            let obj = JSON.parse(n.formContent) || {}
-            oldObj.value = JSON.parse(n.formContent) || {}
-            formData.value = { ...formData.value, ...obj }
-            if (formData.value.tryOn || formData.value.upComputerRefraction || formData.value.adapterEstimate) {
-              formData.value.adapterEstimate = {
-                ...formData.value.adapterEstimate,
-                ...formData.value.tryOn,
-                ...formData.value.upComputerRefraction
-              }
-            }
-            let arr = Object.keys(formData.value) || []
-            arr.forEach(k => {
-              if (tMap.value[k]) {
-                objKeys.value.push(tMap.value[k])
-              }
-            })
-          } else {
-            objKeys.value = []
-            formData.value = {}
-          }
-        } else {
-          objKeys.value = []
-          formData.value = {}
-        }
-      } else {
-        formData.value = {}
-      }
+    formId.value = ''
+    if (res?.code === 200 && res.rows?.length > 0) {
+      const { mergedFormData, mergedOldObj, mergedFormId, mergedObjKeys } = mergePatientForms(res.rows)
+      formData.value = mergedFormData
+      oldObj.value = mergedOldObj
+      formId.value = mergedFormId
+      objKeys.value = mergedObjKeys
     }
   })
 }
@@ -1706,30 +1703,30 @@ const initFormJiben = item => {
   id.value = item.patientId
   listForm({ patientId: id.value, type: 'jiBenXinXi' }).then(res => {
     loading.value = false
-    if (res?.code === 200) {
-      if (res.rows?.length > 0) {
-        let obj = {}
-        for (let i = 0, len = res.rows.length; i < len; i++) {
-          let item = res.rows[i]
-          if (item.formContent) {
-            jiBenId.value = item.id
-            obj = item.formContent || {}
+    if (res?.code === 200 && res.rows?.length > 0) {
+      let mergedData = {}
+      let latestId = ''
+      let latestTime = ''
 
-            break
-          } else {
-            jiBenId.value = ''
-          }
+      for (let i = 0, len = res.rows.length; i < len; i++) {
+        const form = res.rows[i]
+        if (!form.formContent) continue
+
+        const formContent = JSON.parse(form.formContent) || {}
+        mergedData = { ...mergedData, ...formContent }
+
+        const formTime = form.formTime || form.createTime || ''
+        if (!latestTime || formTime > latestTime) {
+          latestTime = formTime
+          latestId = form.id
         }
-        if (obj) {
-          let objt = JSON.parse(obj) || {}
-          jiBenData.value = objt
-        } else {
-          jiBenData.value = {}
-        }
-      } else {
-        jiBenId.value = ''
-        jiBenData.value = {}
       }
+
+      jiBenId.value = latestId
+      jiBenData.value = mergedData
+    } else {
+      jiBenId.value = ''
+      jiBenData.value = {}
     }
   })
 }

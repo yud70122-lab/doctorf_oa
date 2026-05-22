@@ -63,7 +63,7 @@ export default defineConfig(({ mode, command }) => {
       }
     },
     define: {
-      // global: 'window'
+      global: 'window'
     }
   }
 })

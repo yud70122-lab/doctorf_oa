@@ -5,7 +5,12 @@
  * Copyright (c) 2019 ruoyi
  */
 
-// 日期格式化
+const REGEX_DASH = /-/gm
+const REGEX_MILLISECONDS = /\.[\d]{3}/gm
+const REGEX_DIGITS_ONLY = /^[0-9]+$/
+const REGEX_FORMAT_PATTERN = /{(y|m|d|h|i|s|a)+}/g
+const WEEK_DAYS = ['日', '一', '二', '三', '四', '五', '六']
+
 export function parseTime(time, pattern) {
   if (arguments.length === 0 || !time) {
     return null
@@ -15,10 +20,10 @@ export function parseTime(time, pattern) {
   if (typeof time === 'object') {
     date = time
   } else {
-    if ((typeof time === 'string') && (/^[0-9]+$/.test(time))) {
+    if ((typeof time === 'string') && REGEX_DIGITS_ONLY.test(time)) {
       time = parseInt(time)
     } else if (typeof time === 'string') {
-      time = time.replace(new RegExp(/-/gm), '/').replace('T', ' ').replace(new RegExp(/\.[\d]{3}/gm), '');
+      time = time.replace(REGEX_DASH, '/').replace('T', ' ').replace(REGEX_MILLISECONDS, '')
     }
     if ((typeof time === 'number') && (time.toString().length === 10)) {
       time = time * 1000
@@ -34,10 +39,9 @@ export function parseTime(time, pattern) {
     s: date.getSeconds(),
     a: date.getDay()
   }
-  const time_str = format.replace(/{(y|m|d|h|i|s|a)+}/g, (result, key) => {
+  const time_str = format.replace(REGEX_FORMAT_PATTERN, (result, key) => {
     let value = formatObj[key]
-    // Note: getDay() returns 0 on Sunday
-    if (key === 'a') { return ['日', '一', '二', '三', '四', '五', '六'][value] }
+    if (key === 'a') { return WEEK_DAYS[value] }
     if (result.length > 0 && value < 10) {
       value = '0' + value
     }
